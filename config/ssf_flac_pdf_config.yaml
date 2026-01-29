@@ -1,0 +1,62 @@
+seed: 123
+
+data:
+  source: flac
+  n_channels: 2
+  batch_size: 4
+  fs: 16000
+  meta_frame_length: 48000
+  stft_length_samples: 512
+  stft_shift_samples: 256
+  n_workers: 6
+  train_clean_dir: "D:\\SP Cup\\deep-non-linear-filter-main\\src\\data\\Audio dataset\\Train\\Clean"
+  train_noisy_dir: "D:\\SP Cup\\deep-non-linear-filter-main\\src\\data\\Audio dataset\\Train\\Noisy"
+  val_clean_dir: "D:\\SP Cup\\deep-non-linear-filter-main\\src\\data\\Audio dataset\\Validation\\Clean"
+  val_noisy_dir: "D:\\SP Cup\\deep-non-linear-filter-main\\src\\data\\Audio dataset\\Validation\\Noisy"
+  test_clean_dir: "D:\\SP Cup\\deep-non-linear-filter-main\\src\\data\\Audio dataset\\Test\\Clean"
+  test_noisy_dir: "D:\\SP Cup\\deep-non-linear-filter-main\\src\\data\\Audio dataset\\Test\\Noisy"
+  train_fraction: 0.3
+  val_fraction: 0.4
+  target_dir: 90
+  val_split: 0.0
+
+network:
+  n_channels: 2
+  n_lstm_hidden1: 256
+  n_lstm_hidden2: 128
+  n_cond_emb_dim: 180
+  bidirectional: True
+  causal: False
+  output_type: 'CRM'
+  output_activation: 'tanh'
+  condition_nb_only: False
+  condition_wb_only: True
+
+experiment:
+  learning_rate: 0.001
+  weight_decay: 0
+  loss_alpha: 10
+  cirm_comp_K: 1
+  cirm_comp_C: 1
+  reference_channel: 0
+  n_cond_emb_dim: 180
+  condition_enc_type: arange
+  cond_arange_params: [-180, 180, 2]
+  scheduler_type: 'ReduceLROnPLateau'
+  scheduler_params: {
+    patience: 3,
+    factor: 0.8
+  }
+  loss_type: 'sisdr'
+
+training:
+  max_epochs: 20
+  gradient_clip_val: 0
+  gradient_clip_algorithm: value
+  strategy: auto
+  accelerator: gpu
+  devices: 1
+
+logging:
+  tb_log_dir: "../logs/tb_logs"
+  ckpt_dir: "../logs/ckpts"

@@ -1,0 +1,122 @@
+import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+import soundfile as sf
+import torch
+import pytorch_lightning as pl
+from models.exp_jnf import JNFExp
+from models.models import FTJNF
+import yaml
+
+def load_model(ckpt_file: str, _config):
+    init_params = JNFExp.get_init_params(_config)
+    model = JNFExp.load_from_checkpoint(ckpt_file, **init_params)
+    
+    # Ensure the model is on the GPU
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model.to(device)
+    
+    return model, device
+
+def prepare_audio(file_path, stft_length, stft_shift, fs, model):
+    """
+    Load FLAC file and preprocess it to match the input format used during training.
+    """
+    # Load the FLAC file using soundfile
+    audio, sr = sf.read(file_path)
+
+    # Ensure mono
+    if audio.ndim > 1:
+        audio = audio[:, 0]  # Take first channel
+
+    # Ensure the sample rate matches what your model expects (adjust if needed)
+    if sr != fs:
+        raise ValueError(f"Expected sample rate {fs} Hz, but got {sr} Hz.")
+
+    # Convert to tensor and add batch and channel dims to match training
+    audio = torch.tensor(audio).float().unsqueeze(0).unsqueeze(0)  # [1, 1, samples]
+    audio = audio.expand(1, 2, -1)  # Duplicate to 2 channels [1, 2, samples]
+
+    # Compute STFT manually to match get_stft_rep
+    audio = audio.squeeze(0)  # [2, samples]
+    window = torch.hann_window(stft_length)
+    stft_result = torch.stft(audio, n_fft=stft_length, hop_length=stft_shift, window=window, center=True, return_complex=True)
+    stft_result = stft_result.unsqueeze(0)  # [1, 2, freq, time]
+
+    # Stack real and imaginary parts as done in training
+    x = torch.concat((torch.real(stft_result), torch.imag(stft_result)), dim=1)  # [1, 4, freq, time]
+
+    return x, stft_result
+
+def test_model(model, audio_file_path, stft_length, stft_shift, fs, device):
+    """
+    Test the model on a given audio file.
+    """
+    try:
+        # Prepare the input audio
+        audio_data, stft_result = prepare_audio(audio_file_path, stft_length, stft_shift, fs, model)
+
+        # Move audio_data and stft_result to the same device as the model
+        audio_data = audio_data.to(device)
+        stft_result = stft_result.to(device)
+
+        # Print the shape of audio_data to confirm input
+        print("Audio Data Shape:", audio_data.shape)
+
+        # Make prediction using the model
+        model.eval()
+        with torch.no_grad():
+            output = model(audio_data)
+
+        # Print the output shape to debug
+        print("Output shape:", output.shape)
+
+        # Post-process: reconstruct complex mask and apply to STFT
+        if output.shape[1] == 2:  # Only real and imaginary parts available
+            complex_mask = output[:, 0:1] + 1j * output[:, 1:2]  # Use only the first two channels
+        elif output.shape[1] == 4:  # Expected format with real and imaginary parts for 2 channels
+            complex_mask = output[:, :2] + 1j * output[:, 2:4]  # [1, 2, freq, time] for 2 channels
+        else:
+            raise ValueError(f"Unexpected output shape: {output.shape}")
+
+        # Apply the complex mask to the original STFT
+        est_clean_stft = stft_result * complex_mask  # [1, 2, freq, time]
+
+        # Inverse STFT to get time-domain audio
+        enhanced_audio = model.get_td_rep([est_clean_stft])[0]  # [1, 2, samples]
+        enhanced_audio = enhanced_audio[:, 0]  # Take first channel
+
+        return enhanced_audio
+
+    except Exception as e:
+        print(f"Error during model testing: {e}")
+        return None
+
+if __name__ == "__main__":
+
+    with open('config/jnf_config.yaml') as config_file: 
+        config = yaml.safe_load(config_file)
+
+    # Load the best checkpoint and device
+    ckpt_file = 'D:/SP Cup/deep-non-linear-filter-main/logs/ckpts/best.ckpt'
+    print(f"Loading model from {ckpt_file}...")
+    model, device = load_model(ckpt_file, config)
+
+    # Test on a FLAC file
+    audio_file = 'C:\\Users\\User\\Downloads\\target_8297-275154-0000_vs_7976-105575-0000.flac'  # Replace with path to the FLAC file
+    stft_length = config['data'].get('stft_length_samples', 512)
+    stft_shift = config['data'].get('stft_shift_samples', 256)
+    fs = 16000  # Use the same fs as in the training configuration
+
+    print("Testing the model on the FLAC file...")
+    output = test_model(model, audio_file, stft_length, stft_shift, fs, device)
+
+    if output is not None:
+        print(f"Processed output shape: {output.shape}")
+        # Save the output to a file
+        output_file = 'output.wav'
+        sf.write(output_file, output.cpu().numpy().squeeze(), fs)  # Adjust sample rate as needed
+        print(f"Processed output saved to {output_file}")
+    else:
+        print("Error: The model output was None.")

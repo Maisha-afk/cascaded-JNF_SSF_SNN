@@ -1,0 +1,99 @@
+seed: 0
+
+data:
+  source: flac
+  n_channels: 6
+  batch_size: 4
+  meta_frame_length: 336000  # 21 s @ 16 kHz
+  fs: 16000
+  n_workers: 4
+  train_clean_dir: "D:\\Audio_Dataset\\Audio_Dataset\\Train\\Clean"
+  train_noisy_dir: "D:\\Audio_Dataset\\Audio_Dataset\\Train\\Noisy"
+  val_clean_dir: "D:\\Audio_Dataset\\Audio_Dataset\\Validation\\Clean"
+  val_noisy_dir: "D:\\Audio_Dataset\\Audio_Dataset\\Validation\\Noisy"
+  test_clean_dir: "D:\\Audio_Dataset\\Audio_Dataset\\Test\\Clean"
+  test_noisy_dir: "D:\\Audio_Dataset\\Audio_Dataset\\Test\\Noisy"
+  target_dir: 0
+  extensions: [".wav", ".flac"]
+
+stft:
+  stft_length_samples: 512
+  stft_shift_samples: 256
+
+jnf:
+  cirm_comp_K: 10
+  cirm_comp_C: 0.1
+  condition_enc_type: "index"
+  network:
+    n_channels: 12           # 2 * n_channels (real+imag)
+    n_lstm_hidden1: 512
+    n_lstm_hidden2: 128
+    n_cond_emb_dim: 36
+    bidirectional: true
+    output_type: "CRM"
+    output_activation: "tanh"
+    dropout: 0
+    causal: false
+    condition_nb_only: false
+    condition_wb_only: true
+
+snn:
+  meta_frame_length: 336000
+  input_dim: 256
+  hidden_channels_list: null
+  kernel_size: [3, 3]
+  stride: [1, 1]
+  padding: null
+  dilation: [1, 1]
+  bias: true
+  padding_mode: "zeros"
+  pooling_flag: false
+  pooling_type: "max"
+  use_same_layer: false
+  truncated_bptt_ratio: null
+  upsample_mode: "nearest"
+  scale_flag: true
+  scale_factor: 1.0
+  bn_flag: false
+  dropout_flag: false
+  dropout_p: 0.1
+  skip_connection_type: "cat_"
+  use_intermediate_output: false
+  surrogate_name: "ATan"
+  neuron_model: "lif"
+  neuron_parameters_init_dist: "normal_"
+  train_neuron_parameters: false
+  decay_input: false
+  recurrent_flag: false
+  reset_mode: "soft_reset"
+  detach_reset: false
+  membrane_threshold: 1.0
+  time_step: 0.001
+  tau_syn: 0.00034
+  tau_mem: 0.00034
+  tau_syn_out: 0.00034
+  tau_mem_out: 0.00034
+  tau: 20.0
+  k: 1.0
+  weight_mean: 0.0
+  weight_std: 0.2
+  weight_gain: 5.0
+  weight_init_dist: "normal_"
+
+training:
+  devices: 1
+  accelerator: "gpu"
+  strategy: null
+  max_epochs: 30
+  gradient_clip_val: 1.0
+  gradient_clip_algorithm: "norm"
+
+experiment:
+  learning_rate: 0.0002
+  weight_decay: 0.0
+  loss_type: "sisdr"
+  reference_channel: 0
+
+logging:
+  tb_log_dir: ".\\logs\\tb_logs"
+  ckpt_dir: ".\\logs\\ckpts"
